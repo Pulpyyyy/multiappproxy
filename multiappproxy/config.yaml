@@ -1,5 +1,5 @@
 name: "Multi-App Proxy"
-version: 1.4.16
+version: 1.5.0
 slug: "multiappproxy"
 description: "Proxy inverse simple pour gérer plusieurs applications web depuis Home Assistant"
 url: "https://github.com/Pulpyyyy/ha-addon-multiappproxy"
@@ -49,6 +49,7 @@ schema:
       fast_upstream: bool?
       entry_path: str?
       native_base_path: bool?
+      gunzip: bool?
       autodetect: bool?
   debug: "bool?"
   autodetect: "bool?"

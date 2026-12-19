@@ -163,6 +163,7 @@ apps:
 | `csrf_fix` | boolean | No | `false` | Override `Origin` and `Host` with upstream URL (fixes Django CSRF check) |
 | `ws_rewrite` | boolean | No | `false` | Inject a JS patch to rewrite WebSocket URLs through the proxy |
 | `hassio_ingress_slug` | string | No | - | HA addon slug; resolves the ingress token path dynamically via Supervisor API |
+| `gunzip` | boolean | No | auto | Decompress responses before rewriting them, for upstreams that always answer gzip (e.g. SMLIGHT SLZB). Auto-detected at startup |
 
 ### Categories and Icons
 

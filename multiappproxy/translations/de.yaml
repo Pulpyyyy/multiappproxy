@@ -101,6 +101,15 @@ configuration:
       die ihre Komprimierung erhält. Nicht aktivieren für Apps, die Antworten
       fortlaufend streamen (SSE, Live-Logs) — außer sie senden den Header
       X-Accel-Buffering: no, den nginx berücksichtigt.
+  apps.gunzip:
+    name: Antworten dekomprimieren
+    description: >
+      Aktivieren, wenn die Anwendung gzip liefert, auch wenn das nicht
+      angefordert wird (eingebettete Firmwares wie SMLIGHT SLZB). Ihre Seiten
+      durchlaufen dann einen lokalen Dekomprimierungsschritt, damit ihre Links
+      umgeschrieben werden können; ohne ihn werden CSS, Skripte und Symbole
+      vom Home-Assistant-Stamm angefordert und enden mit 404. Wird beim Start
+      automatisch erkannt.
   apps.autodetect:
     name: Automatische Erkennung
     description: >

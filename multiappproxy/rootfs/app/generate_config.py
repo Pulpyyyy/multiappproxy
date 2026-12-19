@@ -103,6 +103,9 @@ _PROBE_TIMEOUT = 3
 # Deliberately not a real host: the csrf probe needs a Host/Origin the upstream
 # cannot recognise, exactly like the one a browser sends through HA ingress.
 _PROBE_HOST = 'multiappproxy-probe.invalid'
+# Local ports of the decompression hops (one per app with gunzip, offset by its
+# index). Clear of nginx's 8099 and the API's 8088.
+_GUNZIP_HOP_PORT_BASE = 18100
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -208,6 +211,14 @@ def detect_app_options(name: str, url: str) -> dict:
     # needs rewriting: BirdNET-Go returns a fully prefixed document and a prefixed
     # Location once X-Ingress-Path is set. Detected by replaying the request with a
     # sentinel prefix and looking for it in what comes back.
+    # gunzip — the probe asks for identity, so a gzip answer means the upstream
+    # compresses whatever it is asked. Embedded firmwares do this (SMLIGHT SLZB
+    # serves one pre-compressed file per page): blanking Accept-Encoding then has no
+    # effect, sub_filter skips the compressed body, and every root-absolute link in
+    # the page reaches the domain root instead of the app.
+    if (headers.get('Content-Encoding', '') or '').strip().lower() in ('gzip', 'x-gzip'):
+        detected['gunzip'] = True
+
     sentinel = '/__multiappproxy_probe__'
     aware = _probe_get(base, {'X-Ingress-Path': sentinel, 'X-Forwarded-Prefix': sentinel})
     if aware and (sentinel in (aware[1].get('Location') or '') or sentinel in aware[2]):
@@ -646,7 +657,9 @@ http {{
 
         # Generate one proxy location block per configured app
         print("[DEBUG] Generating proxy configurations...")
-        for app in apps:
+        # Extra server blocks (decompression hops), appended after the main server
+        hop_servers = []
+        for app_index, app in enumerate(apps):
             name = app['name']
             url = app['url']
             path = app['path']  # always set by assign_paths()
@@ -697,6 +710,19 @@ http {{
                 print(f"[DEBUG] native_base_path for {name}: rewrite forced off")
 
             print(f"[DEBUG] Proxy {name}: {path} -> {url} (rewrite: {needs_rewrite}, preserve_path: {preserve_path}, native_base_path: {native_base_path})")
+
+            # preserve_path is tested first and rewrites nothing, so a rewrite asked
+            # for alongside it would otherwise be dropped without a word.
+            if preserve_path and app.get('rewrite'):
+                print(f"[WARN] {name}: preserve_path and rewrite are both set — "
+                      f"preserve_path wins and nothing is rewritten. "
+                      f"Remove preserve_path unless the app already builds its URLs "
+                      f"with the full ingress prefix.")
+
+            gunzip = app.get('gunzip', False)
+            if gunzip and (preserve_path or needs_rewrite):
+                print(f"[WARN] {name}: gunzip only applies to the standard mode "
+                      f"(no preserve_path, no rewrite) — ignored")
 
             # hide_csp — drop upstream security headers that break embedding.
             # e.g. ESPSomfy-RTS sends "frame-ancestors 'none'" + a connect-src limited
@@ -962,6 +988,50 @@ http {{
                     token_encoded = ''
 
                 proxy_url = f"{url}/"
+                main_ssl_block = ssl_block
+
+                # gunzip — the upstream compresses whatever it is asked, so the main
+                # location would get gzip back and sub_filter would skip it: no link
+                # rewritten, no runtime patch injected. nginx's gunzip filter only
+                # decompresses for a client that did not accept gzip, which the
+                # browser always does — so the response goes through a local hop
+                # whose client is this very nginx, sending no Accept-Encoding. The
+                # hop decompresses, and the main location filters plain text as usual.
+                # Static assets keep going straight to the upstream, compressed.
+                if gunzip:
+                    hop_port = _GUNZIP_HOP_PORT_BASE + app_index
+                    proxy_url = f"http://127.0.0.1:{hop_port}/"
+                    main_ssl_block = ""
+                    hop_servers.append(f"""
+    # Decompression hop for {name} (the upstream answers gzip whatever it is asked)
+    server {{
+        listen 127.0.0.1:{hop_port};
+        server_name _;
+        access_log off;
+
+        location / {{
+            proxy_pass {url};
+            proxy_http_version 1.1;
+            {ssl_block}
+
+            # Everything the main location set is passed on as received; only Host
+            # and the upgrade pair have to be restated, nginx resets them otherwise.
+            proxy_set_header Host $http_host;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+
+            # Redirects are rewritten by the main location, which expects them as
+            # the upstream sent them.
+            proxy_redirect off;
+
+            gunzip on;
+            {buffering_directive}
+            proxy_read_timeout 86400;
+            proxy_send_timeout 86400;
+        }}
+    }}
+""")
+                    print(f"[DEBUG] gunzip enabled for {name}: decompression hop on 127.0.0.1:{hop_port}")
 
                 # csrf_fix — overrides the Origin header with the upstream URL so Django's
                 # CSRF middleware sees a matching Origin and Host (both set to the upstream
@@ -1181,7 +1251,7 @@ http {{
             proxy_pass {proxy_url};
             proxy_http_version 1.1;
 
-            {ssl_block}{hide_csp_block}
+            {main_ssl_block}{hide_csp_block}
 
             # WebSocket support
             proxy_set_header Upgrade $http_upgrade;
@@ -1344,6 +1414,7 @@ http {{
 
         # Absolute for the same reason as the entry-point redirects: HA ingress
         # rewrites anything else into http://$host:8099/...
+        hop_block = ''.join(hop_servers)
         home_redirect = "$public_proto://$public_host" + (
             ingress_entry.rstrip('/') + '/' if is_ingress else '/'
         )
@@ -1353,7 +1424,7 @@ http {{
             return 302 {home_redirect};
         }}
     }}
-}}
+{hop_block}}}
 """
 
         # Write the final Nginx config

@@ -102,6 +102,15 @@ configuration:
       conserva la compressione. Non attivare per app che trasmettono risposte in
       streaming (SSE, log in tempo reale), a meno che non inviino l'header
       X-Accel-Buffering: no, che nginx rispetta.
+  apps.gunzip:
+    name: Decomprimi le risposte
+    description: >
+      Da attivare quando l'applicazione risponde in gzip anche se non
+      richiesto (firmware embedded come SMLIGHT SLZB). Le sue pagine passano
+      allora per una fase di decompressione locale, così che i loro link
+      possano essere riscritti; senza, CSS, script e icone vengono richiesti
+      alla radice di Home Assistant e finiscono in 404. Rilevato
+      automaticamente all'avvio.
   apps.autodetect:
     name: Rilevamento automatico
     description: >
