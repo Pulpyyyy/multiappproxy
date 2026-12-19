@@ -1,3 +1,12 @@
+## 1.5.1
+
+
+### 🛠️ Fixes & Updates
+
+- **hassio-addons/addon-base** → [22.0.0](https://github.com/hassio-addons/addon-base/releases/tag/v22.0.0)
+
+ --- 
+
 ## 1.5.0
 
 ### Added
