@@ -1,3 +1,10 @@
+## 1.5.2
+
+### Fixed
+- **A page cached before the rewrite applied was shown forever.** Rewritten locations passed the browser's `If-None-Match` / `If-Modified-Since` on to the upstream, whose validators describe its own bytes, not the rewritten ones. A browser holding a copy from an older version (or from `preserve_path`) sent that ETag back, the upstream answered 304, and the stale, unprefixed page came back on every load, with all its assets failing with 404. Seen on SMLIGHT SLZB, which answers 304 to its exact ETag. These headers are now dropped where the body is rewritten
+
+---
+
 ## 1.5.1
 
 
