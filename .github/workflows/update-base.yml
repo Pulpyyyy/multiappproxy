@@ -26,7 +26,10 @@ jobs:
       - name: Get latest base image version
         id: latest
         run: |
-          TAG=$(curl -sL https://api.github.com/repos/hassio-addons/addon-base/releases/latest \
+          # Authenticated: anonymous calls share the runner IP's 60/h quota, and
+          # once it is spent the answer has no tag_name and the release stops here.
+          TAG=$(curl -sL -H "Authorization: Bearer ${{ github.token }}" \
+            https://api.github.com/repos/hassio-addons/addon-base/releases/latest \
             | grep '"tag_name"' \
             | sed 's/.*"tag_name": "\(.*\)".*/\1/')
           if [ -z "$TAG" ]; then
