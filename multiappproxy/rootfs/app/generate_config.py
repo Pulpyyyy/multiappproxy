@@ -107,6 +107,19 @@ _PROBE_HOST = 'multiappproxy-probe.invalid'
 # index). Clear of nginx's 8099 and the API's 8088.
 _GUNZIP_HOP_PORT_BASE = 18100
 
+# Locations that rewrite the body must never let the upstream answer 304. Its
+# validators describe its own bytes, not the rewritten ones: a browser holding a
+# copy cached before the rewrite applied (an older version, another mode) sends
+# that ETag back, the upstream confirms it, and the stale, unprefixed page is
+# shown again on every load — SMLIGHT SLZB does exactly this. sub_filter already
+# drops ETag and Last-Modified from what it serves, so nothing is lost.
+_NO_REVALIDATION = """
+            # Always fetch the full body: it is rewritten, so the upstream's
+            # validators do not describe what the browser holds.
+            proxy_set_header If-None-Match "";
+            proxy_set_header If-Modified-Since "";
+"""
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Surface 3xx responses instead of following them — the Location header is
@@ -940,7 +953,7 @@ http {{
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $public_proto;
             proxy_set_header X-Forwarded-Host $public_host;
-
+{_NO_REVALIDATION}
             # Let the upstream know its external path
             proxy_set_header X-External-Path {path};
 
@@ -1265,7 +1278,7 @@ http {{
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $public_proto;
             proxy_set_header X-Forwarded-Host $public_host;
-
+{_NO_REVALIDATION}
 {prefix_header_block}
             # Rewrite upstream redirects so they go through the proxy
 {redirect_block}
