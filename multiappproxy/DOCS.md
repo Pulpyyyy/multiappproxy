@@ -160,6 +160,7 @@ apps:
 | `hide_csp` | boolean | No | autodetected | Strip upstream `Content-Security-Policy` / `X-Frame-Options` headers. Required when the app forbids iframes (`frame-ancestors 'none'`) and must render inside HA ingress |
 | `entry_path` | string | No | autodetected | Internal path the browser is sent to when the app is opened (e.g. `/ui/dashboard`). For apps that answer their root with a redirect |
 | `native_base_path` | boolean | No | autodetected | Forward the proxy prefix as `X-Ingress-Path` / `X-Forwarded-Prefix` and stop rewriting anything — the app prefixes its own HTML, redirects and JavaScript. More reliable than rewriting, and compression is preserved |
+| `gunzip` | boolean | No | autodetected | Decompress the app's responses through a local hop before rewriting them. For upstreams that answer gzip whatever they are asked (embedded firmwares such as SMLIGHT SLZB): without it nothing in their pages is rewritten and CSS, scripts and icons are requested from the Home Assistant root (404). Standard mode only, not with `preserve_path` or `rewrite` |
 | `autodetect` | boolean | No | `true` | Probe this upstream at startup. Set `false` to pin the configuration exactly as written |
 | `fast_upstream` | boolean | No | `false` | Enable response buffering and stop forcing `no-store` on the app's own responses. Use when the app is much slower through the proxy than in direct access (embedded devices). Do **not** enable for apps that stream responses (SSE, live logs) unless they send `X-Accel-Buffering: no`. Static assets are always served compressed and cacheable, with or without this option |
 
@@ -176,6 +177,7 @@ and reads the answer:
 | `hide_csp` | the app returns `frame-ancestors 'none'` or `X-Frame-Options: DENY` |
 | `csrf_fix` | the app returns 403 only once `Host` / `Origin` / `Referer` are foreign |
 | `native_base_path` | a sentinel sent as `X-Ingress-Path` comes back inside the app's own response |
+| `gunzip` | the app answers `Content-Encoding: gzip` to a request asking for `identity` |
 
 Anything written in the configuration always wins — autodetection only fills the
 gaps, so a decision you disagree with can be pinned by hand. Every decision is

@@ -1,3 +1,12 @@
+## 1.5.0
+
+### Added
+- **`gunzip` option, autodetected.** Some upstreams answer `gzip` whatever they are asked: an embedded firmware often serves one pre-compressed file per page (SMLIGHT SLZB-MRW10U does). Blanking `Accept-Encoding` then has no effect, `sub_filter` skips the compressed body, and nothing in the page is rewritten: no prefixed link, no runtime patch. Every stylesheet, script and icon is requested from the Home Assistant root and fails with 404. With `gunzip`, the main location goes through a local hop that decompresses, and the page is rewritten as usual. Static assets still go straight to the upstream, compressed. It is set automatically when the startup probe, which asks for `identity`, gets `gzip` back
+
+### Fixed
+- **`preserve_path` silently overrode `rewrite`.** With both set, nothing was rewritten and nothing said so. The generator now logs a warning
+
+---
 ## 1.4.16
 
 
